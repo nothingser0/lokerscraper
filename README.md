@@ -4,7 +4,7 @@
   <img src="docs/assets/dashboard-preview.png" alt="LokerScraper Surabaya Dashboard Preview" width="80%">
 </p>
 
-LokerScraper Surabaya is an ultra-lightweight, automated job vacancy aggregator engineered in **Golang** for 24/7 continuous operation on low-resource devices (Armbian TV boxes, Raspberry Pi, 512MB VPS) and Docker containers.
+LokerScraper Surabaya is an ultra-lightweight, automated job vacancy aggregator engineered in **Golang** for 24/7 continuous operation on lightweight Linux servers, VPS, and Docker containers.
 
 The engine harvests job opportunities across 8 major recruitment platforms concurrently using lightweight goroutines, performs deterministic 2-layer deduplication and regional/keyword filtering, dispatches real-time alerts to Discord & Telegram, and serves a modern Swiss-editorial web dashboard alongside a JSON REST API.
 
@@ -33,14 +33,14 @@ The engine harvests job opportunities across 8 major recruitment platforms concu
 
 ## 🛠️ System Requirements
 
-- **Docker & Docker Compose** (recommended for 24/7 server / Armbian STB / Raspberry Pi deployment) **or**
+- **Docker & Docker Compose** (recommended for 24/7 server / Docker deployment) **or**
 - **Go 1.25+** (for bare-metal execution)
 
 ---
 
 ## 🚀 Quick Start
 
-### Option 1: Docker Compose (Recommended for Production & TV Boxes)
+### Option 1: Docker Compose (Recommended for Production)
 
 Prebuilt multi-arch images (`linux/amd64` & `linux/arm64`) are automatically published to `ghcr.io/nothingser0/lokerscraper-surabaya:latest`.
 
