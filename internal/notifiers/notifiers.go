@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/model"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/model"
 )
 
 var notifyHTTPClient = &http.Client{
@@ -76,7 +76,7 @@ func NotifyScraperError(cfg *config.Config, errors []string) {
 					Title:       "🚨 Scraper Consecutive Failure Alert",
 					Description: desc,
 					Color:       0xE74C3C,
-					Footer:      &DiscordFooter{Text: fmt.Sprintf("LokerScraper Surabaya • System Alert • %s", nowStr)},
+					Footer:      &DiscordFooter{Text: fmt.Sprintf("LokerScraper • System Alert • %s", nowStr)},
 				},
 			},
 		}

@@ -1,13 +1,13 @@
 [Unit]
-Description=LokerScraper Surabaya Service
+Description=LokerScraper Service
 After=network.target network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/lokerscraper-surabaya
-ExecStart=%h/lokerscraper-surabaya/lokerscraper
-EnvironmentFile=%h/lokerscraper-surabaya/.env
+WorkingDirectory=%h/lokerscraper
+ExecStart=%h/lokerscraper/lokerscraper
+EnvironmentFile=%h/lokerscraper/.env
 Restart=always
 RestartSec=10
 TimeoutStopSec=30

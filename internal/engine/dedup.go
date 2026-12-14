@@ -1,8 +1,8 @@
 package engine
 
 import (
-	"lokerscraper-surabaya/internal/model"
-	"lokerscraper-surabaya/internal/utils"
+	"lokerscraper/internal/model"
+	"lokerscraper/internal/utils"
 )
 
 func GenerateJobID(source, rawIdentifier string) string {

@@ -1,4 +1,4 @@
-module lokerscraper-surabaya
+module lokerscraper
 
 go 1.27
 

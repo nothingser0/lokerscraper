@@ -1,18 +1,18 @@
-# 🚀 LokerScraper Surabaya
+# 🚀 LokerScraper
 
 <p align="center">
-  <img src="docs/assets/dashboard-preview.png" alt="LokerScraper Surabaya Dashboard Preview" width="80%">
+  <img src="docs/assets/dashboard-preview.png" alt="LokerScraper Dashboard Preview" width="80%">
 </p>
 
-LokerScraper Surabaya is an ultra-lightweight, automated job vacancy aggregator engineered in **Golang** for 24/7 continuous operation on lightweight Linux servers, VPS, and Docker containers.
+LokerScraper is an ultra-lightweight, automated job vacancy aggregator engineered in **Golang** for 24/7 continuous operation on lightweight Linux servers, VPS, and Docker containers.
 
-The engine harvests job opportunities across 8 major recruitment platforms concurrently using lightweight goroutines, performs deterministic 2-layer deduplication and regional/keyword filtering, dispatches real-time alerts to Discord & Telegram, and serves a modern Swiss-editorial web dashboard alongside a JSON REST API.
+The engine harvests job opportunities across 18 recruitment platforms concurrently using lightweight goroutines, performs deterministic 2-layer deduplication and regional/keyword filtering, dispatches real-time alerts to Discord & Telegram, and serves a modern Swiss-editorial web dashboard alongside a JSON REST API.
 
 ---
 
 ## ✨ Key Features
 
-- **8-Platform Parallel Scraping**: Concurrent data ingestion from **Glints** (GraphQL API), **JobStreet**, **Kalibrr**, **Karir.com**, **LinkedIn**, **RemoteOK**, **SejutaCita**, and **Tech in Asia** — entirely headless, zero heavy browser dependencies (no Puppeteer/Playwright overhead).
+- **18-Platform Parallel Scraping**: Concurrent data ingestion across Indonesian & global remote platforms — **Glints** (GraphQL), **JobStreet** (GraphQL), **Kalibrr**, **Karir.com**, **LinkedIn**, **SejutaCita**, **Tech in Asia**, **Loker.id**, **Karirhub (Kemnaker)**, **KitaLulus**, **Disnakerja**, **RemoteOK**, **Remotive**, **We Work Remotely**, **Arbeitnow**, **Himalayas**, **Jobicy**, and **Working Nomads** — entirely headless, zero heavy browser dependencies (no Puppeteer/Playwright overhead).
 - **Ultra-Low Memory Footprint (Golang)**: Idles at **`~10-12 MB`** RAM, peaks under **`<25 MB`** during active parallel scraping cycles.
 - **Multi-Arch Docker & Single Binary**: Prebuilt multi-arch Docker images (`linux/amd64` & `linux/arm64`) published to GitHub Container Registry (`ghcr.io`), or compile as a single self-contained binary (~12.5MB) with zero runtime dependencies.
 - **2-Layer Deterministic Deduplication & Storage**:
@@ -42,12 +42,12 @@ The engine harvests job opportunities across 8 major recruitment platforms concu
 
 ### Option 1: Docker Compose (Recommended for Production)
 
-Prebuilt multi-arch images (`linux/amd64` & `linux/arm64`) are automatically published to `ghcr.io/nothingser0/lokerscraper-surabaya:latest`.
+Prebuilt multi-arch images (`linux/amd64` & `linux/arm64`) are automatically published to `ghcr.io/nothingser0/lokerscraper:latest`.
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/nothingser0/lokerscraper-surabaya.git
-   cd lokerscraper-surabaya
+   git clone https://github.com/nothingser0/lokerscraper.git
+   cd lokerscraper
    ```
 
 2. **Configure environment variables**:
@@ -158,6 +158,12 @@ Validate SQLite storage operations, scraper registry discovery, and live HTTP AP
 ```bash
 go test -v ./tests
 ```
+
+---
+
+## ⚠️ Disclaimer
+
+This project is an open-source, **non-commercial** personal job aggregator built for educational and self-hosted productivity purposes. All job listings, company logos, trademarks, and content belong to their respective source platforms, and every aggregated entry links directly back to its original source URL. Users are responsible for complying with the Terms of Service of each platform they choose to query.
 
 ---
 

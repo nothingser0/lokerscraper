@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/model"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/model"
 )
 
 var (

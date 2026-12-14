@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"lokerscraper-surabaya/internal/api"
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/engine"
-	"lokerscraper-surabaya/internal/model"
-	"lokerscraper-surabaya/internal/scrapers"
-	"lokerscraper-surabaya/internal/storage"
+	"lokerscraper/internal/api"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/engine"
+	"lokerscraper/internal/model"
+	"lokerscraper/internal/scrapers"
+	"lokerscraper/internal/storage"
 )
 
 func TestStorageAndAPI(t *testing.T) {

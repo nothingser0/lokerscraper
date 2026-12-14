@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/model"
-	"lokerscraper-surabaya/internal/utils"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/model"
+	"lokerscraper/internal/utils"
 )
 
 type RemoteOKScraper struct {

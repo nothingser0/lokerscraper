@@ -8,7 +8,7 @@ import (
 	"log"
 	"time"
 
-	"lokerscraper-surabaya/internal/model"
+	"lokerscraper/internal/model"
 )
 
 type TelegramMessage struct {

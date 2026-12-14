@@ -1,12 +1,12 @@
 [Unit]
-Description=Cloudflare Tunnel for LokerScraper Surabaya
+Description=Cloudflare Tunnel for LokerScraper
 After=network.target network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
-EnvironmentFile=%h/lokerscraper-surabaya/.env
+EnvironmentFile=%h/lokerscraper/.env
 Restart=always
 RestartSec=10
 TimeoutStopSec=15

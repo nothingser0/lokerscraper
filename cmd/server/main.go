@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"lokerscraper-surabaya/internal/api"
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/engine"
-	"lokerscraper-surabaya/internal/storage"
+	"lokerscraper/internal/api"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/engine"
+	"lokerscraper/internal/storage"
 )
 
 func main() {
@@ -30,7 +30,7 @@ func main() {
 	}
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 
-	log.Printf("[Main] Starting LokerScraper Surabaya (Golang Ultra-Low RAM Edition)...")
+	log.Printf("[Main] Starting LokerScraper (Golang Ultra-Low RAM Edition)...")
 	log.Printf("[Main] Base directory: %s", cfg.BaseDir)
 	log.Printf("[Main] Data directory: %s", cfg.DataDir)
 

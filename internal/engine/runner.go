@@ -5,11 +5,11 @@ import (
 	"log"
 	"sync"
 
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/model"
-	"lokerscraper-surabaya/internal/notifiers"
-	"lokerscraper-surabaya/internal/scrapers"
-	"lokerscraper-surabaya/internal/storage"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/model"
+	"lokerscraper/internal/notifiers"
+	"lokerscraper/internal/scrapers"
+	"lokerscraper/internal/storage"
 )
 
 type CycleResult struct {

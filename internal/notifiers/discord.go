@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"lokerscraper-surabaya/internal/model"
-	"lokerscraper-surabaya/internal/utils"
+	"lokerscraper/internal/model"
+	"lokerscraper/internal/utils"
 )
 
 var colorMap = map[string]int{
@@ -166,7 +166,7 @@ func JobToDiscordEmbed(job model.Job) DiscordEmbed {
 		Color:  color,
 		Author: &DiscordAuthor{Name: fmt.Sprintf("%s %s", emoji, job.Source)},
 		Fields: fields,
-		Footer: &DiscordFooter{Text: "LokerScraper Surabaya"},
+		Footer: &DiscordFooter{Text: "LokerScraper"},
 	}
 
 	if job.LogoURL != nil && strings.HasPrefix(*job.LogoURL, "http") {

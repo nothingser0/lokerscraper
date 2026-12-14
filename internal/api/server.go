@@ -17,10 +17,10 @@ import (
 	"sync"
 	"time"
 
-	"lokerscraper-surabaya/internal/config"
-	"lokerscraper-surabaya/internal/engine"
-	"lokerscraper-surabaya/internal/model"
-	"lokerscraper-surabaya/internal/storage"
+	"lokerscraper/internal/config"
+	"lokerscraper/internal/engine"
+	"lokerscraper/internal/model"
+	"lokerscraper/internal/storage"
 )
 
 //go:embed dashboard.html
