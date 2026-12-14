@@ -83,8 +83,8 @@ func TestStorageAndAPI(t *testing.T) {
 	// 2. Scraper registry test
 	runner := engine.NewRunner(cfg, store)
 	platforms := runner.GetRegisteredPlatforms()
-	if len(platforms) != 8 {
-		t.Fatalf("Expected 8 scrapers registered, got %d: %v", len(platforms), platforms)
+	if len(platforms) != 18 {
+		t.Fatalf("Expected 18 scrapers registered, got %d: %v", len(platforms), platforms)
 	}
 
 	// 3. API Handlers test
@@ -111,8 +111,8 @@ func TestStorageAndAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &stats); err != nil {
 		t.Fatalf("Failed to parse /api/stats: %v", err)
 	}
-	if stats["platformCount"].(float64) != 8 {
-		t.Fatalf("Expected platformCount=8, got %v", stats["platformCount"])
+	if stats["platformCount"].(float64) != 18 {
+		t.Fatalf("Expected platformCount=18, got %v", stats["platformCount"])
 	}
 
 	// Jobs
@@ -154,5 +154,113 @@ func TestGlintsLive(t *testing.T) {
 		filtered := engine.FilterJobs(jobs)
 		t.Logf("[VERIFIED] %-12s | elapsed=%-8v | raw=%-3d | filtered=%-3d | err=%v",
 			sc.SourceName(), time.Since(start).Round(time.Millisecond), len(jobs), len(filtered), err)
+	}
+}
+
+func TestJobStreetLive(t *testing.T) {
+	if os.Getenv("LIVE_TEST") == "" {
+		t.Skip("Skipping live network test (set LIVE_TEST=1 to run)")
+	}
+	cfg := config.LoadConfig()
+	engine.InitFilter(cfg)
+
+	sc := scrapers.NewJobStreetScraper(cfg)
+	start := time.Now()
+	jobs, err := sc.FetchJobs()
+	filtered := engine.FilterJobs(jobs)
+	t.Logf("[VERIFIED] %-12s | keywords=%d | elapsed=%-8v | raw=%-3d | filtered=%-3d | err=%v",
+		sc.SourceName(), len(cfg.Keywords), time.Since(start).Round(time.Millisecond), len(jobs), len(filtered), err)
+	if err != nil {
+		t.Fatalf("JobStreet FetchJobs failed: %v", err)
+	}
+	if len(jobs) == 0 {
+		t.Fatalf("Expected JobStreet to return > 0 jobs, got 0")
+	}
+	sample := jobs[0]
+	hasDesc := sample.JobDescription != nil && len(*sample.JobDescription) > 0
+	t.Logf("Sample job: %q @ %q (%s) | mode=%s | posted=%s | hasDesc=%v | url=%s",
+		sample.Title, sample.Company, sample.Location, sample.WorkMode, sample.PostedAt, hasDesc, sample.URL)
+}
+
+func TestLinkedInLive(t *testing.T) {
+	if os.Getenv("LIVE_TEST") == "" {
+		t.Skip("Skipping live network test (set LIVE_TEST=1 to run)")
+	}
+	cfg := config.LoadConfig()
+	engine.InitFilter(cfg)
+
+	sc := scrapers.NewLinkedInScraper(cfg)
+	start := time.Now()
+	jobs, err := sc.FetchJobs()
+	filtered := engine.FilterJobs(jobs)
+	t.Logf("[VERIFIED] %-12s | keywords=%d | elapsed=%-8v | raw=%-3d | filtered=%-3d | err=%v",
+		sc.SourceName(), len(cfg.Keywords), time.Since(start).Round(time.Millisecond), len(jobs), len(filtered), err)
+	if err != nil {
+		t.Fatalf("LinkedIn FetchJobs failed: %v", err)
+	}
+	if len(jobs) == 0 {
+		t.Fatalf("Expected LinkedIn to return > 0 jobs, got 0")
+	}
+}
+
+func TestOtherPlatformsLive(t *testing.T) {
+	if os.Getenv("LIVE_TEST") == "" {
+		t.Skip("Skipping live network test (set LIVE_TEST=1 to run)")
+	}
+	cfg := config.LoadConfig()
+	engine.InitFilter(cfg)
+
+	for _, sc := range []scrapers.Scraper{
+		scrapers.NewKalibrrScraper(cfg),
+		scrapers.NewGlintsScraper(cfg),
+		scrapers.NewSejutaCitaScraper(cfg),
+		scrapers.NewKarirScraper(cfg),
+		scrapers.NewTechInAsiaScraper(cfg),
+		scrapers.NewRemoteOKScraper(cfg),
+	} {
+		start := time.Now()
+		jobs, err := sc.FetchJobs()
+		filtered := engine.FilterJobs(jobs)
+		t.Logf("[VERIFIED] %-12s | elapsed=%-8v | raw=%-3d | filtered=%-3d | err=%v",
+			sc.SourceName(), time.Since(start).Round(time.Millisecond), len(jobs), len(filtered), err)
+		if err != nil {
+			t.Errorf("%s failed: %v", sc.SourceName(), err)
+		}
+		if len(jobs) == 0 {
+			t.Errorf("%s returned 0 jobs", sc.SourceName())
+		}
+	}
+}
+
+func TestNewPlatformsLive(t *testing.T) {
+	if os.Getenv("LIVE_TEST") == "" {
+		t.Skip("Skipping live network test (set LIVE_TEST=1 to run)")
+	}
+	cfg := config.LoadConfig()
+	engine.InitFilter(cfg)
+
+	for _, sc := range []scrapers.Scraper{
+		scrapers.NewLokerIDScraper(cfg),
+		scrapers.NewKarirhubScraper(cfg),
+		scrapers.NewKitaLulusScraper(cfg),
+		scrapers.NewDisnakerjaScraper(cfg),
+		scrapers.NewRemotiveScraper(cfg),
+		scrapers.NewWeWorkRemotelyScraper(cfg),
+		scrapers.NewArbeitnowScraper(cfg),
+		scrapers.NewHimalayasScraper(cfg),
+		scrapers.NewJobicyScraper(cfg),
+		scrapers.NewWorkingNomadsScraper(cfg),
+	} {
+		start := time.Now()
+		jobs, err := sc.FetchJobs()
+		filtered := engine.FilterJobs(jobs)
+		t.Logf("[VERIFIED] %-14s | elapsed=%-8v | raw=%-3d | filtered=%-3d | err=%v",
+			sc.SourceName(), time.Since(start).Round(time.Millisecond), len(jobs), len(filtered), err)
+		if err != nil {
+			t.Errorf("%s failed: %v", sc.SourceName(), err)
+		}
+		if len(jobs) == 0 {
+			t.Errorf("%s returned 0 jobs", sc.SourceName())
+		}
 	}
 }

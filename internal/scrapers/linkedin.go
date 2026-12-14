@@ -28,7 +28,7 @@ type LinkedInScraper struct {
 
 func NewLinkedInScraper(cfg *config.Config) *LinkedInScraper {
 	return &LinkedInScraper{
-		BaseClient: NewBaseClient(15*time.Second, 1500*time.Millisecond),
+		BaseClient: NewBaseClient(15*time.Second, 25*time.Second),
 		cfg:        cfg,
 	}
 }
@@ -54,16 +54,47 @@ func (s *LinkedInScraper) matchesKeywords(title string) bool {
 	return false
 }
 
-func (s *LinkedInScraper) fetchJobDetail(rawID string) (string, *string, *string) {
-	detailURL := fmt.Sprintf("https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/%s", rawID)
-	req, err := http.NewRequest("GET", detailURL, nil)
+func (s *LinkedInScraper) newLinkedInReq(rawURL string) (*http.Request, error) {
+	req, err := http.NewRequest("GET", rawURL, nil)
 	if err != nil {
-		return "", nil, nil
+		return nil, err
 	}
 	req.Header.Set("User-Agent", DefaultUserAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9,id;q=0.8")
+	return req, nil
+}
 
-	resp, err := s.DoRequest(req)
+func (s *LinkedInScraper) doGetWithBackoff(rawURL, label string) (*http.Response, error) {
+	backoffs := []time.Duration{90 * time.Second, 150 * time.Second, 210 * time.Second}
+	for attempt := 0; attempt <= len(backoffs); attempt++ {
+		req, err := s.newLinkedInReq(rawURL)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := s.DoRequest(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != 429 {
+			return resp, nil
+		}
+		resp.Body.Close()
+		if attempt == len(backoffs) {
+			return nil, fmt.Errorf("rate limited (429) after %d retries for %s", len(backoffs), label)
+		}
+		wait := backoffs[attempt]
+		log.Printf("[LinkedIn] Rate limited (429) for %s; backing off %v (attempt %d/%d)...", label, wait, attempt+1, len(backoffs))
+		time.Sleep(wait)
+	}
+	return nil, fmt.Errorf("unexpected retry loop exit for %s", label)
+}
+
+func (s *LinkedInScraper) fetchJobDetail(rawID string) (string, *string, *string) {
+	detailURL := fmt.Sprintf("https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/%s", rawID)
+	resp, err := s.doGetWithBackoff(detailURL, "detail "+rawID)
 	if err != nil {
+		log.Printf("[LinkedIn] Detail fetch error for job %s: %v", rawID, err)
 		return "", nil, nil
 	}
 	defer resp.Body.Close()
@@ -114,37 +145,10 @@ func (s *LinkedInScraper) FetchJobs() ([]model.Job, error) {
 		searchURL := fmt.Sprintf("https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=%s&location=%s&start=0",
 			url.QueryEscape(kw), url.QueryEscape(defaultLoc))
 
-		req, err := http.NewRequest("GET", searchURL, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", DefaultUserAgent)
-		req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-
-		resp, err := s.DoRequest(req)
+		resp, err := s.doGetWithBackoff(searchURL, "keyword "+kw)
 		if err != nil {
 			log.Printf("[LinkedIn] Request error for keyword %s: %v", kw, err)
 			continue
-		}
-
-		if resp.StatusCode == 429 {
-			log.Printf("[LinkedIn] Rate limited (429) for keyword %s; backing off 60s...", kw)
-			resp.Body.Close()
-			time.Sleep(60 * time.Second)
-			retryReq, retryErr := http.NewRequest("GET", searchURL, nil)
-			if retryErr != nil {
-				break
-			}
-			retryReq.Header.Set("User-Agent", DefaultUserAgent)
-			retryReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-			resp, err = s.DoRequest(retryReq)
-			if err != nil || resp.StatusCode == 429 {
-				if resp != nil {
-					resp.Body.Close()
-				}
-				log.Printf("[LinkedIn] Still rate limited; stopping LinkedIn cycle.")
-				break
-			}
 		}
 
 		if resp.StatusCode != 200 {
@@ -223,7 +227,6 @@ func (s *LinkedInScraper) FetchJobs() ([]model.Job, error) {
 			var jobDesc *string
 			var experience *string
 			var companyIndustry *string
-
 			if s.matchesKeywords(title) && !s.IsSeen(s.SourceName(), rawID) {
 				dDesc, dExp, dInd := s.fetchJobDetail(rawID)
 				if dDesc != "" {

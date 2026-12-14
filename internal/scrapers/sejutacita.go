@@ -34,6 +34,12 @@ func (s *SejutaCitaScraper) SetSeenIDs(seen map[string]bool) {
 	s.SeenIDs = seen
 }
 
+var sejutaCitaCityIDs = map[string]int{
+	"surabaya": 265,
+	"sidoarjo": 251,
+	"gresik":   233,
+}
+
 func (s *SejutaCitaScraper) FetchJobs() ([]model.Job, error) {
 	var scrapedJobs []model.Job
 	seenJobIDs := make(map[string]bool)
@@ -42,9 +48,40 @@ func (s *SejutaCitaScraper) FetchJobs() ([]model.Job, error) {
 		defaultLoc = s.cfg.Locations[0]
 	}
 
-	for _, kw := range s.cfg.Keywords {
-		apiURL := fmt.Sprintf("https://api.sejutacita.id/v1/explore-job/job?cityIds%%5B0%%5D=265&published=true&limit=20&search=%s",
-			url.QueryEscape(kw))
+	type sejutaQuery struct {
+		extraParam string
+		locSuffix  string
+	}
+	var queries []sejutaQuery
+	locs := s.cfg.Locations
+	if len(locs) == 0 {
+		locs = []string{"surabaya"}
+	}
+	for _, l := range locs {
+		locLower := strings.ToLower(strings.TrimSpace(l))
+		if locLower == "" {
+			continue
+		}
+		if locLower == "remote" {
+			queries = append(queries, sejutaQuery{extraParam: "workplaceTypes%5B0%5D=remote"})
+		} else if cityID, ok := sejutaCitaCityIDs[locLower]; ok {
+			queries = append(queries, sejutaQuery{extraParam: fmt.Sprintf("cityIds%%5B0%%5D=%d", cityID)})
+		} else {
+			queries = append(queries, sejutaQuery{locSuffix: locLower})
+		}
+	}
+
+	for _, q := range queries {
+		for _, kw := range s.cfg.Keywords {
+			searchTerm := kw
+			if q.locSuffix != "" {
+				searchTerm = kw + " " + q.locSuffix
+			}
+			apiURL := fmt.Sprintf("https://api.sejutacita.id/v1/explore-job/job?published=true&limit=20&search=%s",
+				url.QueryEscape(searchTerm))
+			if q.extraParam != "" {
+				apiURL += "&" + q.extraParam
+			}
 
 		req, err := http.NewRequest("GET", apiURL, nil)
 		if err != nil {
@@ -276,6 +313,7 @@ func (s *SejutaCitaScraper) FetchJobs() ([]model.Job, error) {
 			})
 
 			seenJobIDs[rawID] = true
+			}
 		}
 	}
 

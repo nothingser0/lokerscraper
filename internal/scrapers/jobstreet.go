@@ -1,23 +1,131 @@
 package scrapers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 	"time"
-
-	"github.com/PuerkitoBio/goquery"
 
 	"lokerscraper-surabaya/internal/config"
 	"lokerscraper-surabaya/internal/model"
 	"lokerscraper-surabaya/internal/utils"
 )
 
-var jobStreetValidThroughRe = regexp.MustCompile(`"validThrough"\s*:\s*"([^"]+)"`)
+const jobStreetGraphQLURL = "https://id.jobstreet.com/graphql"
+
+const jobStreetSearchQuery = `
+query JobSearchV6($params: JobSearchV6QueryInput!) {
+  jobSearchV6(params: $params) {
+    totalCount
+    data {
+      id
+      title
+      teaser
+      bulletPoints
+      salaryLabel
+      workTypes
+      listingDate {
+        dateTimeUtc
+      }
+      advertiser {
+        description
+      }
+      branding {
+        serpLogoUrl
+      }
+      classifications {
+        classification {
+          description
+        }
+      }
+      locations {
+        label
+      }
+      workArrangements {
+        data {
+          id
+          label {
+            text
+          }
+        }
+      }
+    }
+  }
+}`
+
+const jobStreetDetailQuery = `
+query JobDetails($id: ID!) {
+  jobDetails(id: $id) {
+    job {
+      id
+      content
+      expiresAt {
+        dateTimeUtc
+      }
+    }
+  }
+}`
+
+type jobStreetSearchResp struct {
+	Data struct {
+		JobSearchV6 struct {
+			TotalCount int `json:"totalCount"`
+			Data       []struct {
+				ID           string   `json:"id"`
+				Title        string   `json:"title"`
+				Teaser       string   `json:"teaser"`
+				BulletPoints []string `json:"bulletPoints"`
+				SalaryLabel  string   `json:"salaryLabel"`
+				WorkTypes    []string `json:"workTypes"`
+				ListingDate  *struct {
+					DateTimeUtc string `json:"dateTimeUtc"`
+				} `json:"listingDate"`
+				Advertiser *struct {
+					Description string `json:"description"`
+				} `json:"advertiser"`
+				Branding *struct {
+					SerpLogoUrl string `json:"serpLogoUrl"`
+				} `json:"branding"`
+				Classifications []struct {
+					Classification *struct {
+						Description string `json:"description"`
+					} `json:"classification"`
+				} `json:"classifications"`
+				Locations []struct {
+					Label string `json:"label"`
+				} `json:"locations"`
+				WorkArrangements *struct {
+					Data []struct {
+						ID    string `json:"id"`
+						Label *struct {
+							Text string `json:"text"`
+						} `json:"label"`
+					} `json:"data"`
+				} `json:"workArrangements"`
+			} `json:"data"`
+		} `json:"jobSearchV6"`
+	} `json:"data"`
+	Errors []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
+}
+
+type jobStreetDetailResp struct {
+	Data struct {
+		JobDetails struct {
+			Job *struct {
+				ID        string `json:"id"`
+				Content   string `json:"content"`
+				ExpiresAt *struct {
+					DateTimeUtc string `json:"dateTimeUtc"`
+				} `json:"expiresAt"`
+			} `json:"job"`
+		} `json:"jobDetails"`
+	} `json:"data"`
+}
 
 type JobStreetScraper struct {
 	*BaseClient
@@ -26,7 +134,7 @@ type JobStreetScraper struct {
 
 func NewJobStreetScraper(cfg *config.Config) *JobStreetScraper {
 	return &JobStreetScraper{
-		BaseClient: NewBaseClient(12*time.Second, 1*time.Second),
+		BaseClient: NewBaseClient(12*time.Second, 400*time.Millisecond),
 		cfg:        cfg,
 	}
 }
@@ -52,229 +160,214 @@ func (s *JobStreetScraper) matchesKeywords(title string) bool {
 	return false
 }
 
-func (s *JobStreetScraper) fetchJobDetail(rawID string) (string, *string) {
-	detailURL := fmt.Sprintf("https://id.jobstreet.com/job/%s", rawID)
-	req, err := http.NewRequest("GET", detailURL, nil)
+func (s *JobStreetScraper) doGraphQL(query string, variables map[string]interface{}, out interface{}) error {
+	payload, err := json.Marshal(map[string]interface{}{
+		"query":     query,
+		"variables": variables,
+	})
 	if err != nil {
-		return "", nil
+		return err
+	}
+
+	req, err := http.NewRequest("POST", jobStreetGraphQLURL, bytes.NewReader(payload))
+	if err != nil {
+		return err
 	}
 	req.Header.Set("User-Agent", DefaultUserAgent)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := s.DoRequest(req)
 	if err != nil {
-		return "", nil
+		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	body, readErr := ReadBody(resp)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if readErr != nil {
+		return readErr
+	}
+
+	return json.Unmarshal(body, out)
+}
+
+func (s *JobStreetScraper) fetchJobDetail(rawID string) (string, *string) {
+	var parsed jobStreetDetailResp
+	err := s.doGraphQL(jobStreetDetailQuery, map[string]interface{}{
+		"id": rawID,
+	}, &parsed)
+	if err != nil || parsed.Data.JobDetails.Job == nil {
 		return "", nil
 	}
 
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
-	if err != nil {
-		return "", nil
-	}
-
+	job := parsed.Data.JobDetails.Job
 	var deadline *string
-	doc.Find("script[type='application/ld+json']").Each(func(i int, s *goquery.Selection) {
-		text := s.Text()
-		if m := jobStreetValidThroughRe.FindStringSubmatch(text); len(m) > 1 {
-			val := m[1]
-			if len(val) >= 10 {
-				val = val[:10]
-			}
-			deadline = &val
-		}
-	})
-
-	var jobDesc string
-	descEl := doc.Find("div[data-automation='jobDescription']")
-	if descEl.Length() == 0 {
-		descEl = doc.Find("div[class*='jobDescription'], div[class*='Description']")
-	}
-	if descEl.Length() > 0 {
-		htmlStr, _ := descEl.Html()
-		jobDesc = utils.CleanDescription(htmlStr)
+	if job.ExpiresAt != nil && len(job.ExpiresAt.DateTimeUtc) >= 10 {
+		val := job.ExpiresAt.DateTimeUtc[:10]
+		deadline = &val
 	}
 
+	jobDesc := utils.CleanDescription(job.Content)
 	return jobDesc, deadline
 }
 
 func (s *JobStreetScraper) FetchJobs() ([]model.Job, error) {
 	var scrapedJobs []model.Job
 	seenJobIDs := make(map[string]bool)
-	defaultLoc := "Surabaya"
-	if len(s.cfg.Locations) > 0 {
-		defaultLoc = s.cfg.Locations[0]
+	locs := s.cfg.Locations
+	if len(locs) == 0 {
+		locs = []string{"Surabaya"}
 	}
 
-	for _, kw := range s.cfg.Keywords {
-		apiURL := fmt.Sprintf("https://id.jobstreet.com/api/jobsearch/v5/search?siteKey=ID-Main&sourcesystem=chalice&where=%s&pageSize=20&keywords=%s",
-			url.QueryEscape(defaultLoc), url.QueryEscape(kw))
+	successCount := 0
+	var lastErr error
 
-		req, err := http.NewRequest("GET", apiURL, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", DefaultUserAgent)
-		req.Header.Set("Accept", "application/json")
-
-		resp, err := s.DoRequest(req)
-		if err != nil {
-			log.Printf("[JobStreet] Request error for keyword %s: %v", kw, err)
-			continue
-		}
-		if resp.StatusCode != 200 {
-			resp.Body.Close()
-			continue
-		}
-
-		body, err := ReadBody(resp)
-		if err != nil {
-			continue
-		}
-
-		var parsed map[string]interface{}
-		if err := json.Unmarshal(body, &parsed); err != nil {
-			continue
-		}
-
-		jobList, _ := parsed["data"].([]interface{})
-		for _, item := range jobList {
-			job, ok := item.(map[string]interface{})
-			if !ok {
+	for _, loc := range locs {
+		for _, kw := range s.cfg.Keywords {
+			var parsed jobStreetSearchResp
+			err := s.doGraphQL(jobStreetSearchQuery, map[string]interface{}{
+				"params": map[string]interface{}{
+					"siteKey":  "ID",
+					"locale":   "en-ID",
+					"where":    loc,
+					"keywords": kw,
+					"pageSize": 20,
+				},
+			}, &parsed)
+			if err != nil {
+				log.Printf("[JobStreet] Request error for loc %q keyword %q: %v", loc, kw, err)
+				lastErr = err
 				continue
 			}
-
-			rawID := fmt.Sprintf("%v", job["id"])
-			if rawID == "" || seenJobIDs[rawID] {
+			if len(parsed.Errors) > 0 {
+				log.Printf("[JobStreet] GraphQL error for loc %q keyword %q: %s", loc, kw, parsed.Errors[0].Message)
+				lastErr = fmt.Errorf("graphql error: %s", parsed.Errors[0].Message)
 				continue
 			}
+			successCount++
 
-			title, _ := job["title"].(string)
-			if title == "" {
-				title = "Untitled"
-			}
-
-			company := "Unknown"
-			if adv, ok := job["advertiser"].(map[string]interface{}); ok {
-				if d, ok := adv["description"].(string); ok && d != "" {
-					company = d
+			for _, job := range parsed.Data.JobSearchV6.Data {
+				rawID := strings.TrimSpace(job.ID)
+				if rawID == "" || seenJobIDs[rawID] {
+					continue
 				}
-			}
 
-			var logoURL *string
-			if branding, ok := job["branding"].(map[string]interface{}); ok {
-				if logo, ok := branding["serpLogoUrl"].(string); ok && logo != "" {
-					logoURL = &logo
+				title := strings.TrimSpace(job.Title)
+				if title == "" {
+					title = "Untitled"
 				}
-			}
 
-			var companyIndustry *string
-			if clsList, ok := job["classifications"].([]interface{}); ok && len(clsList) > 0 {
-				if first, ok := clsList[0].(map[string]interface{}); ok {
-					if cObj, ok := first["classification"].(map[string]interface{}); ok {
-						if d, ok := cObj["description"].(string); ok && d != "" {
-							companyIndustry = &d
+				company := "Unknown"
+				if job.Advertiser != nil && strings.TrimSpace(job.Advertiser.Description) != "" {
+					company = job.Advertiser.Description
+				}
+
+				var logoURL *string
+				if job.Branding != nil && strings.TrimSpace(job.Branding.SerpLogoUrl) != "" {
+					u := job.Branding.SerpLogoUrl
+					logoURL = &u
+				}
+
+				var companyIndustry *string
+				if len(job.Classifications) > 0 && job.Classifications[0].Classification != nil {
+					if d := strings.TrimSpace(job.Classifications[0].Classification.Description); d != "" {
+						companyIndustry = &d
+					}
+				}
+
+				locationStr := loc
+				if len(job.Locations) > 0 && strings.TrimSpace(job.Locations[0].Label) != "" {
+					locationStr = job.Locations[0].Label
+				}
+
+				salMin, salMax := utils.ParseSalaryLabel(job.SalaryLabel)
+				var salCurr *string
+				if salMin != nil || salMax != nil {
+					curr := "IDR"
+					salCurr = &curr
+				}
+
+				rawType := "Full-time"
+				if len(job.WorkTypes) > 0 && strings.TrimSpace(job.WorkTypes[0]) != "" {
+					rawType = job.WorkTypes[0]
+				}
+				workType := utils.FormatJobType(rawType)
+
+				workMode := "On-site"
+				if job.WorkArrangements != nil {
+					for _, wa := range job.WorkArrangements.Data {
+						if wa.Label == nil {
+							continue
 						}
-					}
-				}
-			}
-
-			locationStr := defaultLoc
-			if locs, ok := job["locations"].([]interface{}); ok && len(locs) > 0 {
-				if first, ok := locs[0].(map[string]interface{}); ok {
-					if lbl, ok := first["label"].(string); ok && lbl != "" {
-						locationStr = lbl
-					}
-				}
-			}
-
-			salaryRaw, _ := job["salaryLabel"].(string)
-			salMin, salMax := utils.ParseSalaryLabel(salaryRaw)
-			var salCurr *string
-			if salMin != nil || salMax != nil {
-				curr := "IDR"
-				salCurr = &curr
-			}
-
-			workTypes, _ := job["workTypes"].([]interface{})
-			rawType := "Full-time"
-			if len(workTypes) > 0 {
-				rawType = fmt.Sprintf("%v", workTypes[0])
-			}
-			workType := utils.FormatJobType(rawType)
-
-			workMode := "On-site"
-			if arrObj, ok := job["workArrangements"].(map[string]interface{}); ok {
-				if dataList, ok := arrObj["data"].([]interface{}); ok {
-					for _, d := range dataList {
-						s := fmt.Sprintf("%v", d)
-						if strings.Contains(strings.ToLower(s), "remote") {
+						lbl := strings.ToLower(wa.Label.Text)
+						if strings.Contains(lbl, "remote") || strings.Contains(lbl, "jarak jauh") {
 							workMode = "Remote"
-						} else if strings.Contains(strings.ToLower(s), "hybrid") {
+						} else if strings.Contains(lbl, "hybrid") || strings.Contains(lbl, "hibrida") {
 							workMode = "Hybrid"
 						}
 					}
 				}
-			}
 
-			listingDate, _ := job["listingDate"].(string)
-			postedAt := time.Now().UTC().Format("2006-01-02")
-			if len(listingDate) >= 10 {
-				postedAt = listingDate[:10]
-			}
-
-			var jobDesc *string
-			var appDeadline *string
-			if s.matchesKeywords(title) && !s.IsSeen(s.SourceName(), rawID) {
-				dDesc, dLine := s.fetchJobDetail(rawID)
-				if dDesc != "" {
-					jobDesc = &dDesc
+				postedAt := time.Now().UTC().Format("2006-01-02")
+				if job.ListingDate != nil && len(job.ListingDate.DateTimeUtc) >= 10 {
+					postedAt = job.ListingDate.DateTimeUtc[:10]
 				}
-				appDeadline = dLine
-			}
 
-			if jobDesc == nil {
-				var parts []string
-				if teaser, ok := job["teaser"].(string); ok && strings.TrimSpace(teaser) != "" {
-					parts = append(parts, strings.TrimSpace(teaser))
+				var jobDesc *string
+				var appDeadline *string
+				if s.matchesKeywords(title) && !s.IsSeen(s.SourceName(), rawID) {
+					dDesc, dLine := s.fetchJobDetail(rawID)
+					if dDesc != "" {
+						jobDesc = &dDesc
+					}
+					appDeadline = dLine
 				}
-				if bullets, ok := job["bulletPoints"].([]interface{}); ok {
-					for _, b := range bullets {
-						if bStr, ok := b.(string); ok && strings.TrimSpace(bStr) != "" {
-							parts = append(parts, "• "+strings.TrimSpace(bStr))
+
+				if jobDesc == nil {
+					var parts []string
+					if t := strings.TrimSpace(job.Teaser); t != "" {
+						parts = append(parts, t)
+					}
+					for _, b := range job.BulletPoints {
+						if bt := strings.TrimSpace(b); bt != "" {
+							parts = append(parts, "• "+bt)
 						}
 					}
+					if len(parts) > 0 {
+						jStr := strings.Join(parts, "\n\n")
+						jobDesc = &jStr
+					}
 				}
-				if len(parts) > 0 {
-					jStr := strings.Join(parts, "\n\n")
-					jobDesc = &jStr
-				}
+
+				jobURL := fmt.Sprintf("https://id.jobstreet.com/job/%s", rawID)
+				scrapedJobs = append(scrapedJobs, model.Job{
+					RawID:               rawID,
+					Source:              s.SourceName(),
+					Title:               utils.SanitizeText(title),
+					Company:             utils.SanitizeText(company),
+					LogoURL:             logoURL,
+					CompanyIndustry:     companyIndustry,
+					Location:            utils.SanitizeText(locationStr),
+					SalaryMin:           salMin,
+					SalaryMax:           salMax,
+					SalaryCurrency:      salCurr,
+					WorkType:            &workType,
+					WorkMode:            workMode,
+					PostedAt:            postedAt,
+					ApplicationDeadline: appDeadline,
+					JobDescription:      jobDesc,
+					URL:                 jobURL,
+					ScrapedAt:           time.Now().UTC().Format(time.RFC3339),
+				})
+
+				seenJobIDs[rawID] = true
 			}
-
-			jobURL := fmt.Sprintf("https://id.jobstreet.com/job/%s", rawID)
-			scrapedJobs = append(scrapedJobs, model.Job{
-				RawID:               rawID,
-				Source:              s.SourceName(),
-				Title:               utils.SanitizeText(title),
-				Company:             utils.SanitizeText(company),
-				LogoURL:             logoURL,
-				CompanyIndustry:     companyIndustry,
-				Location:            utils.SanitizeText(locationStr),
-				SalaryMin:           salMin,
-				SalaryMax:           salMax,
-				SalaryCurrency:      salCurr,
-				WorkType:            &workType,
-				WorkMode:            workMode,
-				PostedAt:            postedAt,
-				ApplicationDeadline: appDeadline,
-				JobDescription:      jobDesc,
-				URL:                 jobURL,
-				ScrapedAt:           time.Now().UTC().Format(time.RFC3339),
-			})
-
-			seenJobIDs[rawID] = true
 		}
+	}
+
+	if successCount == 0 && lastErr != nil {
+		return nil, lastErr
 	}
 
 	return scrapedJobs, nil

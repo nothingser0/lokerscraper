@@ -37,6 +37,16 @@ func NewRunner(cfg *config.Config, store *storage.StorageService) *Runner {
 		scrapers.NewKarirScraper(cfg),
 		scrapers.NewTechInAsiaScraper(cfg),
 		scrapers.NewRemoteOKScraper(cfg),
+		scrapers.NewLokerIDScraper(cfg),
+		scrapers.NewKarirhubScraper(cfg),
+		scrapers.NewKitaLulusScraper(cfg),
+		scrapers.NewDisnakerjaScraper(cfg),
+		scrapers.NewRemotiveScraper(cfg),
+		scrapers.NewWeWorkRemotelyScraper(cfg),
+		scrapers.NewArbeitnowScraper(cfg),
+		scrapers.NewHimalayasScraper(cfg),
+		scrapers.NewJobicyScraper(cfg),
+		scrapers.NewWorkingNomadsScraper(cfg),
 	}
 
 	return &Runner{

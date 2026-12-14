@@ -37,76 +37,87 @@ func (s *KalibrrScraper) SetSeenIDs(seen map[string]bool) {
 func (s *KalibrrScraper) FetchJobs() ([]model.Job, error) {
 	var scrapedJobs []model.Job
 	seenJobIDs := make(map[string]bool)
-	defaultLoc := "Surabaya"
-	if len(s.cfg.Locations) > 0 {
-		defaultLoc = s.cfg.Locations[0]
+	locs := s.cfg.Locations
+	if len(locs) == 0 {
+		locs = []string{"Surabaya"}
 	}
 
-	for _, kw := range s.cfg.Keywords {
-		apiURL := fmt.Sprintf("https://www.kalibrr.com/kjs/job_board/search?text=%s&location=%s&limit=20&offset=0",
-			url.QueryEscape(kw), url.QueryEscape(defaultLoc))
+	for _, loc := range locs {
+		isRemoteQuery := strings.EqualFold(strings.TrimSpace(loc), "remote")
+		for _, kw := range s.cfg.Keywords {
+			var apiURL string
+			if isRemoteQuery {
+				apiURL = fmt.Sprintf("https://www.kalibrr.com/kjs/job_board/search?text=%s&work_from_home=true&limit=20&offset=0",
+					url.QueryEscape(kw))
+			} else {
+				apiURL = fmt.Sprintf("https://www.kalibrr.com/kjs/job_board/search?text=%s&location=%s&limit=20&offset=0",
+					url.QueryEscape(kw), url.QueryEscape(loc))
+			}
 
-		req, err := http.NewRequest("GET", apiURL, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", DefaultUserAgent)
-		req.Header.Set("Accept", "application/json, text/plain, */*")
+			req, err := http.NewRequest("GET", apiURL, nil)
+			if err != nil {
+				continue
+			}
+			req.Header.Set("User-Agent", DefaultUserAgent)
+			req.Header.Set("Accept", "application/json, text/plain, */*")
 
-		resp, err := s.DoRequest(req)
-		if err != nil {
-			log.Printf("[Kalibrr] Request error for keyword %s: %v", kw, err)
-			continue
-		}
-		if resp.StatusCode != 200 {
-			resp.Body.Close()
-			continue
-		}
-
-		body, err := ReadBody(resp)
-		if err != nil {
-			continue
-		}
-
-		var parsed map[string]interface{}
-		if err := json.Unmarshal(body, &parsed); err != nil {
-			continue
-		}
-
-		jobsData, _ := parsed["jobs"].([]interface{})
-		for _, item := range jobsData {
-			job, ok := item.(map[string]interface{})
-			if !ok {
+			resp, err := s.DoRequest(req)
+			if err != nil {
+				log.Printf("[Kalibrr] Request error for loc %s keyword %s: %v", loc, kw, err)
+				continue
+			}
+			if resp.StatusCode != 200 {
+				resp.Body.Close()
 				continue
 			}
 
-			rawID := fmt.Sprintf("%v", job["id"])
-			if rawID == "" || seenJobIDs[rawID] {
+			body, err := ReadBody(resp)
+			if err != nil {
 				continue
 			}
 
-			locationStr := defaultLoc
-			if googleLoc, ok := job["google_location"].(map[string]interface{}); ok {
-				if addrComp, ok := googleLoc["address_components"].(map[string]interface{}); ok {
-					if city, ok := addrComp["city"].(string); ok && city != "" {
-						locationStr = city
+			var parsed map[string]interface{}
+			if err := json.Unmarshal(body, &parsed); err != nil {
+				continue
+			}
+
+			jobsData, _ := parsed["jobs"].([]interface{})
+			for _, item := range jobsData {
+				job, ok := item.(map[string]interface{})
+				if !ok {
+					continue
+				}
+
+				rawID := fmt.Sprintf("%v", job["id"])
+				if rawID == "" || seenJobIDs[rawID] {
+					continue
+				}
+
+				locationStr := loc
+				if googleLoc, ok := job["google_location"].(map[string]interface{}); ok {
+					if addrComp, ok := googleLoc["address_components"].(map[string]interface{}); ok {
+						if city, ok := addrComp["city"].(string); ok && city != "" {
+							locationStr = city
+						}
 					}
 				}
-			}
 
-			locLower := strings.ToLower(locationStr)
-			jobName, _ := job["name"].(string)
-			jobNameLower := strings.ToLower(jobName)
-			matchLoc := false
-			for _, l := range s.cfg.Locations {
-				if strings.Contains(locLower, l) || strings.Contains(jobNameLower, l) {
-					matchLoc = true
-					break
+				isWfh, _ := job["is_work_from_home"].(bool)
+				locLower := strings.ToLower(locationStr)
+				jobName, _ := job["name"].(string)
+				jobNameLower := strings.ToLower(jobName)
+				matchLoc := isWfh || isRemoteQuery
+				if !matchLoc {
+					for _, l := range s.cfg.Locations {
+						if strings.Contains(locLower, l) || strings.Contains(jobNameLower, l) {
+							matchLoc = true
+							break
+						}
+					}
 				}
-			}
-			if !matchLoc {
-				continue
-			}
+				if !matchLoc {
+					continue
+				}
 
 			companyName := "Unknown"
 			if cname, ok := job["company_name"].(string); ok && cname != "" {
@@ -267,6 +278,7 @@ func (s *KalibrrScraper) FetchJobs() ([]model.Job, error) {
 			})
 
 			seenJobIDs[rawID] = true
+			}
 		}
 	}
 
