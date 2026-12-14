@@ -1,29 +1,75 @@
+name: lokerscraper-surabaya
 services:
-  job-scraper:
-    image: ghcr.io/nothingser0/lokerscraper-surabaya:latest
-    build: .
-    container_name: lokerscraper-surabaya
-    restart: unless-stopped
-    ports:
-      - "5000:5000"
-    env_file:
-      - .env
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:5000/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 15s
-
-  tunnel:
-    image: cloudflare/cloudflared:latest
-    container_name: lokerscraper-tunnel
-    restart: unless-stopped
-    network_mode: host
-    environment:
-      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
-    command: tunnel --no-autoupdate run
-    profiles: ["tunnel"]
+    job-scraper:
+        build:
+            context: /media/devmon/docker-disk/lokerscraper-surabaya
+            dockerfile: Dockerfile
+        cpu_shares: 90
+        command: []
+        container_name: lokerscraper-surabaya
+        deploy:
+            resources:
+                limits:
+                    memory: "1887436800"
+        environment:
+            CLOUDFLARE_TUNNEL_TOKEN: ""
+            DISCORD_ERROR_WEBHOOK_URL: https://discord.com/api/webhooks/1554422061492080652/b2nMrs7aEy5gLVXyATsFVE7IzVB7vFaQD_6HRyiTPNT7qb31eQV7ntZciBcXAPGwiIVX
+            DISCORD_WEBHOOK_URL: ""
+            DISCORD_WEBHOOK_URLS: https://discord.com/api/webhooks/1538231374912290847/C3FyqgHhLNhC0GxKzQUcUpnQGZ4Vl34U1Usu7_Deyv1J8597vg2SZ1mcSDm8oHp46cLP,https://discord.com/api/webhooks/1545320364031221773/arLWFEUzwD94hnqaXQLDRgWUY78fPjPemkLOdyvsN28y9jUugsoGHKLRt7a2olzjhWGH
+            JOB_RETENTION_DAYS: "30"
+            KEYWORDS: developer,engineer,programmer,backend,frontend,fullstack,mobile,data,devops,qa,tester,web,quality assurance,software
+            LOCATIONS: surabaya,sidoarjo,gresik,remote
+            MAX_WORKERS: "2"
+            SCRAPE_INTERVAL_HOURS: "6"
+            SCRAPE_INTERVAL_MAX_HOURS: "6"
+            SCRAPE_INTERVAL_MIN_HOURS: "3"
+            TELEGRAM_BOT_TOKEN: ""
+            TELEGRAM_CHAT_ID: ""
+            TELEGRAM_ERROR_CHAT_ID: ""
+            TRIGGER_TOKEN: your_secure_trigger_token_here
+        env_file:
+            - /media/devmon/docker-disk/lokerscraper-surabaya/.env
+        hostname: lokerscraper-surabaya
+        healthcheck:
+            test:
+                - CMD-SHELL
+                - wget -q -O - http://127.0.0.1:5000/health || exit 1
+            timeout: 10s
+            interval: 30s
+            retries: 3
+            start_period: 15s
+        image: ghcr.io/nothingser0/lokerscraper-surabaya:latest
+        labels:
+            icon: https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR2nF-JiEQb2KLHVZ5OOTzFLnnSxwopZi3-CzNkaocHBg&s=10
+        network_mode: bridge
+        ports:
+            - mode: ingress
+              target: 5000
+              published: "5000"
+              protocol: tcp
+        restart: unless-stopped
+        volumes:
+            - type: bind
+              source: /media/devmon/docker-disk/lokerscraper-surabaya/data
+              target: /app/data
+              bind:
+                create_host_path: true
+            - type: bind
+              source: /media/devmon/docker-disk/lokerscraper-surabaya/logs
+              target: /app/logs
+              bind:
+                create_host_path: true
+networks:
+    default:
+        name: lokerscraper-surabaya_default
+x-casaos:
+    author: self
+    category: self
+    hostname: ""
+    icon: https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR2nF-JiEQb2KLHVZ5OOTzFLnnSxwopZi3-CzNkaocHBg&s=10
+    index: /
+    is_uncontrolled: false
+    port_map: "5000"
+    scheme: http
+    title:
+        custom: Lokerscraper Surabaya
